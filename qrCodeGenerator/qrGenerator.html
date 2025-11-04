@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Simple QR Code Generator</title>
+  <style>
+    :root{
+      --bg:#f7fafc; --card:#ffffff; --accent:#0ea5a4; --muted:#6b7280;
+    }
+    *{box-sizing:border-box}
+    body{
+      font-family:ui-sans-serif,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial;
+      margin:0; padding:40px;
+      background:linear-gradient(180deg, #eef2ff 0%, #f7fff9 100%);
+      color:#0f172a;
+      display:flex; align-items:center; justify-content:center; min-height:100vh;
+    }
+    .card{
+      width:100%; max-width:720px; background:var(--card); border-radius:12px;
+      padding:20px; box-shadow:0 8px 24px rgba(2,6,23,0.08);
+    }
+    h1{margin:0 0 8px 0; font-size:20px}
+    p.lead{margin:0 0 18px 0; color:var(--muted); font-size:14px}
+    .grid{display:grid; grid-template-columns: 1fr 260px; gap:18px; align-items:start}
+    label{font-size:13px; color:var(--muted); display:block; margin-bottom:6px}
+    input[type="text"], select, input[type="number"]{
+      width:100%; padding:10px 12px; border-radius:8px; border:1px solid #e6edf3;
+      outline:none; font-size:14px; background:#fbfdff;
+    }
+    .controls{display:flex; gap:10px; margin-top:8px}
+    button{
+      background:var(--accent); color:white; padding:10px 12px; border-radius:8px;
+      border:0; cursor:pointer; font-weight:600;
+    }
+    button.secondary{
+      background:#e6eef0; color:#08303a; font-weight:600;
+    }
+    .preview{
+      display:flex; flex-direction:column; align-items:center; gap:10px;
+      padding:12px; border-radius:8px; background:#fbfdff; border:1px dashed #e6edf3;
+    }
+    .qr-img{width:220px; height:220px; object-fit:contain; background:white; padding:6px; border-radius:6px}
+    .meta{font-size:13px; color:var(--muted)}
+    .foot{margin-top:14px; font-size:13px; color:var(--muted)}
+    @media (max-width:760px){
+      .grid{grid-template-columns: 1fr; }
+      .qr-img{width:200px; height:200px;}
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>QR Code Generator</h1>
+    <p class="lead">Enter text, URL or any data to generate a QR code. Preview and download as PNG.</p>
+
+    <div class="grid">
+      <div>
+        <label for="data">Text / URL</label>
+        <input id="data" type="text" placeholder="https://example.com or any text" value="https://example.com" />
+
+        <div style="display:flex; gap:10px; margin-top:12px;">
+          <div style="flex:1">
+            <label for="size">Size (px)</label>
+            <input id="size" type="number" min="100" max="1000" value="300" />
+          </div>
+
+          <div style="width:140px">
+            <label for="ec">Error correction</label>
+            <select id="ec">
+              <option value="L">L (Low)</option>
+              <option value="M" selected>M (Medium)</option>
+              <option value="Q">Q (Quartile)</option>
+              <option value="H">H (High)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="controls">
+          <button id="generate">Generate</button>
+          <button class="secondary" id="download" disabled>Download PNG</button>
+          <button class="secondary" id="copy" disabled>Copy Image</button>
+        </div>
+
+        <div class="foot">Tip: For URLs paste the full link (including http/https) for best results.</div>
+      </div>
+
+      <div class="preview">
+        <div class="meta">Preview</div>
+        <img id="qrImage" class="qr-img" alt="QR preview" src="" />
+        <div id="status" class="meta">No QR generated yet.</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Elements
+    const dataInput = document.getElementById('data');
+    const sizeInput = document.getElementById('size');
+    const ecInput = document.getElementById('ec');
+    const generateBtn = document.getElementById('generate');
+    const qrImage = document.getElementById('qrImage');
+    const status = document.getElementById('status');
+    const downloadBtn = document.getElementById('download');
+    const copyBtn = document.getElementById('copy');
+
+    function buildQrUrl(text, size, ec) {
+      const encoded = encodeURIComponent(text);
+      const s = Math.max(100, Math.min(1000, Number(size) || 300));
+      const url = `https://api.qrserver.com/v1/create-qr-code/?size=${s}x${s}&data=${encoded}&ecc=${ec}`;
+      return url;
+    }
+
+    async function generateQR() {
+      const text = dataInput.value.trim();
+      if (!text) {
+        status.textContent = '⚠️ Please enter text or URL to generate QR.';
+        qrImage.src = '';
+        downloadBtn.disabled = true;
+        copyBtn.disabled = true;
+        return;
+      }
+
+      const size = sizeInput.value;
+      const ec = ecInput.value;
+      const url = buildQrUrl(text, size, ec);
+
+      status.textContent = 'Generating QR code...';
+      qrImage.src = url;
+      qrImage.onload = () => {
+        status.textContent = `QR generated (${size}x${size}, ECC ${ec}).`;
+        downloadBtn.disabled = false;
+        copyBtn.disabled = false;
+      };
+      qrImage.onerror = () => {
+        status.textContent = 'Failed to load QR image. Please check your network.';
+        qrImage.src = '';
+        downloadBtn.disabled = true;
+        copyBtn.disabled = true;
+      };
+    }
+
+    async function downloadQR() {
+      const src = qrImage.src;
+      if (!src) return;
+      try {
+        status.textContent = 'Preparing download...';
+        const resp = await fetch(src);
+        if (!resp.ok) throw new Error('Network error while downloading image.');
+        const blob = await resp.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const safeName = (dataInput.value || 'qr').replace(/[^a-z0-9_\-\.]/gi,'_').slice(0,50);
+        a.href = url;
+        a.download = `${safeName}.png`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        status.textContent = 'Download started.';
+      } catch (err) {
+        status.textContent = 'Error while downloading: ' + err.message;
+      }
+    }
+
+    async function copyImage() {
+      if (!navigator.clipboard) {
+        status.textContent = 'Clipboard API not supported in this browser.';
+        return;
+      }
+      try {
+        status.textContent = 'Copying image to clipboard...';
+        const resp = await fetch(qrImage.src);
+        const blob = await resp.blob();
+        const item = new ClipboardItem({ [blob.type]: blob });
+        await navigator.clipboard.write([item]);
+        status.textContent = 'QR image copied to clipboard!';
+      } catch (err) {
+        status.textContent = 'Failed to copy image: ' + (err.message || err);
+      }
+    }
+
+    generateBtn.addEventListener('click', generateQR);
+    downloadBtn.addEventListener('click', downloadQR);
+    copyBtn.addEventListener('click', copyImage);
+
+    dataInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') generateQR(); });
+    window.addEventListener('load', () => { generateQR(); });
+  </script>
+</body>
+</html>
